@@ -1,8 +1,5 @@
-# Editor 3D colaborativo — versión 2.8.0
+# Editor 3D colaborativo
 
-> **Candidata a entrega académica.** El código y las pruebas automatizadas están preparados; el cumplimiento de carga, latencia y tolerancia a fallos solo se puede declarar después de ejecutar las pruebas de integración descritas en `docs/PROTOCOLO_VALIDACION_FINAL.md`.
-
-## Novedades de la versión 2.8.0
 
 - Validador de entrega `npm run validate:release`: ejecuta suite, sintaxis JavaScript/Bash y validación YAML; comprueba Compose cuando Docker está instalado.
 - Validador de clúster `npm run validate:cluster`: comprueba readiness, coordinación entre dos backends y carga de 50 WebSockets; genera logs y reporte JSON en `server/reports/`.
@@ -13,7 +10,7 @@
 
 Proyecto académico de Sistemas Distribuidos: editor 3D colaborativo con autenticación, edición granular por cara/vértice, WebSockets, persistencia MongoDB, Event Sourcing y coordinación compartida entre varias instancias de backend.
 
-## Funcionalidades acumuladas de la rama 2.x
+## Funcionalidades acumuladas 
 
 - Botones colaborativos de deshacer/rehacer con Ctrl+Z y Ctrl+Y; las operaciones se guardan como eventos de auditoría y se sincronizan a las demás sesiones.
 - El servidor reconstruye las pilas de historial desde el Event Store y verifica que la sala no haya cambiado antes de restaurar una versión.
@@ -312,7 +309,7 @@ curl -H "Authorization: Bearer $TOKEN" \
   'http://127.0.0.1:8080/api/rooms/equipo-1/replay/10'
 ```
 
-No compartas tokens ni credenciales. Las salas creadas antes del Event Store persistente se migran tomando su snapshot actual como checkpoint base; las modificaciones anteriores que nunca se almacenaron como eventos independientes no se pueden reproducir hacia atrás.
+
 
 ## Variables de entorno
 
@@ -328,7 +325,6 @@ Genera un secreto aleatorio con:
 openssl rand -hex 32
 ```
 
-No compartas `AUTH_SECRET` ni `.auth-secret`. Para despliegues públicos se requiere HTTPS/WSS, autenticación interna de MongoDB, cifrado, secretos administrados y una política de orígenes restringida.
 
 ## Relación con el documento del proyecto
 
@@ -339,70 +335,3 @@ No compartas `AUTH_SECRET` ni `.auth-secret`. Para despliegues públicos se requ
 - **Sincronización entre instancias:** cada proceso usa Change Streams en Replica Set para reaccionar a inserciones del Event Store y difunde a sus clientes los eventos remotos; mantiene el sondeo como respaldo o modo standalone.
 - **Contenedores:** Dockerfile y Compose empaquetan backend, frontend y tres miembros MongoDB. Nginx usa resolución DNS dinámica del servicio backend (requiere Nginx OSS 1.27.3 o posterior) para repartir conexiones entre las réplicas de Compose.
 - **Kubernetes:** StatefulSet MongoDB de tres nodos, backend de dos réplicas y cliente Nginx con proxy de API/WebSocket.
-
-## Estado de requisitos del documento (candidata 2.8.0)
-
-La matriz actualizada y los pasos de evidencia están en `docs/MATRIZ_CUMPLIMIENTO.md`. No marcar los requisitos no funcionales como cumplidos hasta ejecutar las pruebas reales.
-
-| Requisito | Estado en v2.8.0 | Pendiente para cerrar/demostrar |
-|---|---|---|
-| RF-01 Autenticación por usuario | Implementada; ya se probó en dos sesiones | Pruebas negativas de expiración/revocación en integración |
-| RF-02 Bloqueos por vértice/cara | Bloqueos compartidos y edición de primitivas implementados | Ejecutar prueba geométrica multi-instancia; no hay aún herramienta de armaduras/huesos |
-| RF-03 Transformaciones en tiempo real | Probado con dos usuarios en una instancia; benchmark y propagación multi-instancia preparados | Ejecutar `cluster-smoke` y `load-test` contra el clúster real; guardar resultados |
-| RF-04 Liberación por fin de edición/desconexión/TTL | Implementada con almacenamiento compartido | Ejecutar `cluster-smoke` para comprobarlo en dos procesos reales |
-| RF-05 Snapshots/persistencia | Eventos persistentes, checkpoints, replay API, línea de tiempo y undo/redo como eventos nuevos | Prueba de recuperación tras reinicio y política de retención/archivo del log |
-| RNF-01 Latencia menor a 50 ms | Benchmark de 50 sockets y propagación de una transformación; la interfaz muestra recepción→siguiente frame | Medir p95 de punta a punta incluyendo red y render en navegador real; documentar el entorno |
-| RNF-02 Escalabilidad horizontal | Dos instancias backend y coordinación Mongo compartida | Pruebas de carga, balanceo y recuperación al escalar en el clúster |
-| RNF-03 Tolerancia a fallos | MongoDB Replica Set de tres miembros preparado; scripts de respaldo/restauración | Ejecutar failover real, recuperación de backend y restauración de backup en laboratorio |
-
-## Verificación de la versión 2.8.0
-
-En el entorno de preparación se ejecutó `npm test` (**51 pruebas correctas**), `npm run check`, validación de sintaxis Bash y análisis YAML de `compose.yaml` y `k8s/modelado3d.yaml`. La validación detectó que Docker Compose no estaba instalado, por lo que se omitió `docker compose config`. No se ejecutó un clúster Docker/Kubernetes, un failover real ni una prueba real de 50 clientes. Esas comprobaciones deben ejecutarse en Ubuntu antes de afirmar cumplimiento de RNF-01/RNF-02/RNF-03.
-
-## Estructura
-
-```text
-Proyecto_modelado_3D/
-├── README.md
-├── compose.yaml
-├── .dockerignore
-├── docs/
-│   ├── MATRIZ_CUMPLIMIENTO.md
-│   ├── PROTOCOLO_VALIDACION_FINAL.md
-│   └── PLANTILLA_RESULTADOS.md
-├── client/
-│   ├── Dockerfile
-│   ├── nginx.conf
-│   ├── nginx.k8s.conf
-│   ├── index.html
-│   └── app.js
-├── server/
-│   ├── Dockerfile
-│   ├── auth.js
-│   ├── distributed-lock-store.js
-│   ├── event-store.js
-│   ├── geometry-edits.js
-│   ├── history-stack.js
-│   ├── lock-manager.js
-│   ├── server.js
-│   ├── package.json
-│   ├── package-lock.json
-│   ├── tools/
-│   │   ├── backup-mongo.sh
-│   │   ├── restore-mongo.sh
-│   │   ├── run-tests.sh
-│   │   ├── benchmark.js
-│   │   └── cluster-smoke.js
-│   └── test/
-│       ├── auth.test.js
-│       ├── client-history-ui.test.js
-│       ├── client-latency-ui.test.js
-│       ├── deployment-config.test.js
-│       ├── distributed-lock-store.test.js
-│       ├── event-store.test.js
-│       ├── geometry-edits.test.js
-│       ├── history-stack.test.js
-│       └── lock-manager.test.js
-└── k8s/
-    └── modelado3d.yaml
-```
