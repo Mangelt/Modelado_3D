@@ -1492,7 +1492,7 @@ document.querySelectorAll('.btn-step').forEach(btn => {
     const dir = Number(btn.dataset.dir);
     const min = Number(target.min);
     const max = Number(target.max);
-    const step = Number(target.step) || 0.1;
+    const step = 1;
     const nuevo = Math.min(max, Math.max(min, Math.round((Number(target.value) + dir * step) * 10) / 10));
     target.value = nuevo;
     actualizarEtiquetas();
