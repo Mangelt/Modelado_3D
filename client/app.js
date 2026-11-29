@@ -8,8 +8,8 @@ let objetoSeleccionado = null;
 let bloqueadoPorMi = false;
 let bloqueoSolicitado = false;
 let cambioPendiente = false;
-let throttleTimerTransformacion = null;
-let deltaPendienteEnvio = null;
+let liberarAlConfirmar = false;
+let arrastrandoControl = false;
 let toastTimer = null;
 let modoSeleccion = 'objeto';
 let elementoSeleccionado = null;
@@ -39,6 +39,9 @@ const mouse = new THREE.Vector2();
 const IDS_CONTROLES = ['pos-x','pos-y','pos-z','rot-x','rot-y','rot-z','scale-x','scale-y','scale-z','obj-color'];
 const punterosCanvas = new Set();
 let pointerInicioCanvas = null;
+let gizmoEjes = null;
+const gizmoHandles = [];
+let arrastrandoGizmo = null;
 
 function el(id) { return document.getElementById(id); }
 function conectado() { return socket && socket.readyState === WebSocket.OPEN; }
@@ -727,7 +730,9 @@ function init3D() {
   const luz = new THREE.DirectionalLight(0xffffff, 0.65);
   luz.position.set(8, 14, 10);
   escena.add(luz);
+  crearGizmoEjes();
   canvas.addEventListener('pointerdown', iniciarPunteroCanvas);
+  canvas.addEventListener('pointermove', moverPunteroCanvas);
   canvas.addEventListener('pointerup', finalizarPunteroCanvas);
   canvas.addEventListener('pointercancel', cancelarPunteroCanvas);
   window.addEventListener('resize', ajustarRenderizador);
@@ -893,11 +898,13 @@ function actualizarOutliner() {
 }
 function actualizarPropiedades(obj) {
   IDS_CONTROLES.forEach(id => { el(id).disabled = !obj; });
+  document.querySelectorAll('.btn-step').forEach(btn => { btn.disabled = !obj; });
   if (!obj) {
     el('lbl-id').textContent = 'Ninguno';
     el('lbl-status').textContent = 'Libre';
     el('lbl-status').style.background = '#555';
     el('lock-owner').textContent = '';
+    actualizarGizmoEjes();
     return;
   }
   const d = datosObjeto(obj);
@@ -910,6 +917,7 @@ function actualizarPropiedades(obj) {
   const ocupadoOtro = !bloqueadoPorMi && el('lock-owner').textContent.startsWith('Editando:');
   el('lbl-status').textContent = bloqueadoPorMi ? 'Bloqueado por ti' : (ocupadoOtro ? 'En uso' : 'Libre');
   el('lbl-status').style.background = bloqueadoPorMi ? '#237a45' : (ocupadoOtro ? '#a66b20' : '#555');
+  actualizarGizmoEjes();
 }
 function actualizarEtiquetas() {
   IDS_CONTROLES.filter(id => id !== 'obj-color').forEach(id => {
@@ -927,20 +935,139 @@ function seleccionarObjeto(id) {
   bloqueadoPorMi = false; bloqueoSolicitado = false; cambioPendiente = false;
   actualizarPropiedades(obj); actualizarOutliner();
 }
+function crearGizmoEjes() {
+  gizmoEjes = new THREE.Group();
+  gizmoEjes.visible = false;
+  const ejes = [
+    { eje: 'x', color: 0xef4444, rot: [0, 0, -Math.PI / 2], pos: [0.55, 0, 0], tipPos: [1.1, 0, 0] },
+    { eje: 'y', color: 0x22c55e, rot: [0, 0, 0], pos: [0, 0.55, 0], tipPos: [0, 1.1, 0] },
+    { eje: 'z', color: 0x3b82f6, rot: [Math.PI / 2, 0, 0], pos: [0, 0, 0.55], tipPos: [0, 0, 1.1] }
+  ];
+  for (const cfg of ejes) {
+    const mat = new THREE.MeshBasicMaterial({ color: cfg.color, depthTest: false, transparent: true, opacity: 0.92 });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.1, 10), mat);
+    shaft.position.set(...cfg.pos);
+    shaft.rotation.set(...cfg.rot);
+    shaft.renderOrder = 999;
+
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 12), mat);
+    tip.position.set(...cfg.tipPos);
+    tip.rotation.set(...cfg.rot);
+    tip.renderOrder = 999;
+
+    const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+    const hitMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.4, 8), hitMat);
+    hitMesh.position.set(cfg.pos[0] * 1.15, cfg.pos[1] * 1.15, cfg.pos[2] * 1.15);
+    hitMesh.rotation.set(...cfg.rot);
+    hitMesh.userData.ejeGizmo = cfg.eje;
+
+    gizmoEjes.add(shaft, tip, hitMesh);
+    gizmoHandles.push(hitMesh);
+  }
+  escena.add(gizmoEjes);
+}
+function actualizarGizmoEjes() {
+  if (!gizmoEjes) return;
+  if (!objetoSeleccionado) {
+    gizmoEjes.visible = false;
+    return;
+  }
+  gizmoEjes.visible = true;
+  gizmoEjes.position.copy(objetoSeleccionado.position);
+  const maxEscala = Math.max(objetoSeleccionado.scale.x, objetoSeleccionado.scale.y, objetoSeleccionado.scale.z, 1);
+  gizmoEjes.scale.setScalar(0.85 + maxEscala * 0.35);
+}
+function actualizarMouseDesdeEvento(event) {
+  const rect = renderizador.domElement.getBoundingClientRect();
+  mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+  mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(mouse, camara);
+}
 function iniciarPunteroCanvas(event) {
   punterosCanvas.add(event.pointerId);
-  if (punterosCanvas.size > 1 || (event.pointerType === 'mouse' && event.button !== 0)) {
+  if (punterosCanvas.size > 1) {
+    if (arrastrandoGizmo) {
+      arrastrandoGizmo = null;
+      controles.enabled = true;
+    }
     pointerInicioCanvas = null;
     return;
   }
+  if (event.pointerType === 'mouse' && event.button !== 0) {
+    pointerInicioCanvas = null;
+    return;
+  }
+  if (objetoSeleccionado && gizmoEjes?.visible) {
+    actualizarMouseDesdeEvento(event);
+    const hitsGizmo = raycaster.intersectObjects(gizmoHandles, false);
+    if (hitsGizmo.length) {
+      const eje = hitsGizmo[0].object.userData.ejeGizmo;
+      const axisVec = new THREE.Vector3(eje === 'x' ? 1 : 0, eje === 'y' ? 1 : 0, eje === 'z' ? 1 : 0);
+      const camDir = camara.getWorldDirection(new THREE.Vector3());
+      const cross1 = new THREE.Vector3().crossVectors(camDir, axisVec);
+      const planeNormal = new THREE.Vector3().crossVectors(axisVec, cross1);
+      if (planeNormal.lengthSq() < 1e-6) {
+        planeNormal.set(eje === 'x' ? 0 : 1, eje === 'y' ? 0 : 1, 0);
+      }
+      planeNormal.normalize();
+      const planoArrastre = new THREE.Plane().setFromNormalAndCoplanarPoint(planeNormal, objetoSeleccionado.position);
+      const puntoInicioArrastre = new THREE.Vector3();
+      if (raycaster.ray.intersectPlane(planoArrastre, puntoInicioArrastre)) {
+        controles.enabled = false;
+        arrastrandoGizmo = {
+          pointerId: event.pointerId,
+          eje,
+          axisVec,
+          planoArrastre,
+          puntoInicioArrastre,
+          posInicialObjeto: objetoSeleccionado.position.clone(),
+          movido: false
+        };
+        renderizador.domElement.setPointerCapture?.(event.pointerId);
+        solicitarBloqueo();
+        return;
+      }
+    }
+  }
   pointerInicioCanvas = { id: event.pointerId, x: event.clientX, y: event.clientY };
+}
+function moverPunteroCanvas(event) {
+  if (!arrastrandoGizmo || event.pointerId !== arrastrandoGizmo.pointerId || !objetoSeleccionado) return;
+  actualizarMouseDesdeEvento(event);
+  const puntoActual = new THREE.Vector3();
+  if (!raycaster.ray.intersectPlane(arrastrandoGizmo.planoArrastre, puntoActual)) return;
+  const deltaVec = puntoActual.sub(arrastrandoGizmo.puntoInicioArrastre);
+  const desplazamiento = deltaVec.dot(arrastrandoGizmo.axisVec);
+  const eje = arrastrandoGizmo.eje;
+  const nuevoValor = Math.max(-20, Math.min(20, Math.round((arrastrandoGizmo.posInicialObjeto[eje] + desplazamiento) * 10) / 10));
+  objetoSeleccionado.position[eje] = nuevoValor;
+  const slider = el(`pos-${eje}`);
+  if (slider) slider.value = nuevoValor;
+  actualizarEtiquetas();
+  actualizarGizmoEjes();
+  arrastrandoGizmo.movido = true;
 }
 function cancelarPunteroCanvas(event) {
   punterosCanvas.delete(event.pointerId);
+  if (arrastrandoGizmo && arrastrandoGizmo.pointerId === event.pointerId) {
+    const movido = arrastrandoGizmo.movido;
+    arrastrandoGizmo = null;
+    controles.enabled = true;
+    if (movido) confirmarYEnviarTransformacion(true);
+    else if (bloqueadoPorMi) liberarBloqueo();
+  }
   if (pointerInicioCanvas?.id === event.pointerId) pointerInicioCanvas = null;
 }
 function finalizarPunteroCanvas(event) {
   punterosCanvas.delete(event.pointerId);
+  if (arrastrandoGizmo && arrastrandoGizmo.pointerId === event.pointerId) {
+    const movido = arrastrandoGizmo.movido;
+    arrastrandoGizmo = null;
+    controles.enabled = true;
+    if (movido) confirmarYEnviarTransformacion(true);
+    else if (bloqueadoPorMi) liberarBloqueo();
+    return;
+  }
   const inicio = pointerInicioCanvas;
   if (!inicio || inicio.id !== event.pointerId) return;
   pointerInicioCanvas = null;
@@ -948,10 +1075,7 @@ function finalizarPunteroCanvas(event) {
   seleccionarDesdeCanvas(event);
 }
 function seleccionarDesdeCanvas(event) {
-  const rect = renderizador.domElement.getBoundingClientRect();
-  mouse.x = ((event.clientX-rect.left)/rect.width)*2-1;
-  mouse.y = -((event.clientY-rect.top)/rect.height)*2+1;
-  raycaster.setFromCamera(mouse, camara);
+  actualizarMouseDesdeEvento(event);
   const hits = raycaster.intersectObjects([...objetos3D.values()]);
   if (!hits.length) {
     if (modoSeleccion !== 'objeto') limpiarSeleccionElemento(true);
@@ -981,9 +1105,25 @@ function leerTransformacion() {
   d.vertexOffsets = { ...(objetoSeleccionado.userData.vertexOffsets || {}) };
   return d;
 }
-function aplicarCambios() {
+function previsualizarTransformacionLocal() {
   if (!objetoSeleccionado) return;
-  if (!bloqueadoPorMi) { cambioPendiente = true; solicitarBloqueo(); return; }
+  const d = leerTransformacion();
+  if (!datosValidos(d)) return;
+  objetoSeleccionado.position.set(d.x,d.y,d.z);
+  objetoSeleccionado.rotation.set(d.rx,d.ry,d.rz);
+  objetoSeleccionado.scale.set(d.sx,d.sy,d.sz);
+  objetoSeleccionado.material.color.set(d.color);
+  actualizarEtiquetas();
+  actualizarGizmoEjes();
+}
+function confirmarYEnviarTransformacion(liberar = true) {
+  if (!objetoSeleccionado) return;
+  if (!bloqueadoPorMi) {
+    cambioPendiente = true;
+    if (liberar) liberarAlConfirmar = true;
+    solicitarBloqueo();
+    return;
+  }
   const d = leerTransformacion();
   if (!datosValidos(d)) { aviso('Valores de transformación fuera de rango.'); return; }
   objetoSeleccionado.position.set(d.x,d.y,d.z);
@@ -991,29 +1131,11 @@ function aplicarCambios() {
   objetoSeleccionado.scale.set(d.sx,d.sy,d.sz);
   objetoSeleccionado.material.color.set(d.color);
   actualizarEtiquetas();
-
-  deltaPendienteEnvio = d;
-  if (!throttleTimerTransformacion) {
-    enviar({tipo:'TRANSFORMACION_DELTA',idComponente:objetoSeleccionado.name,delta:d});
-    deltaPendienteEnvio = null;
-    throttleTimerTransformacion = setTimeout(() => {
-      throttleTimerTransformacion = null;
-      if (deltaPendienteEnvio && objetoSeleccionado && bloqueadoPorMi) {
-        enviar({tipo:'TRANSFORMACION_DELTA',idComponente:objetoSeleccionado.name,delta:deltaPendienteEnvio});
-        deltaPendienteEnvio = null;
-      }
-    }, 40);
-  }
+  actualizarGizmoEjes();
+  enviar({tipo:'TRANSFORMACION_DELTA',idComponente:objetoSeleccionado.name,delta:d});
+  if (liberar) liberarBloqueo();
 }
 function liberarBloqueo() {
-  if (throttleTimerTransformacion) {
-    clearTimeout(throttleTimerTransformacion);
-    throttleTimerTransformacion = null;
-  }
-  if (deltaPendienteEnvio && objetoSeleccionado && bloqueadoPorMi && conectado()) {
-    enviar({tipo:'TRANSFORMACION_DELTA',idComponente:objetoSeleccionado.name,delta:deltaPendienteEnvio});
-    deltaPendienteEnvio = null;
-  }
   if (bloqueadoPorMi && objetoSeleccionado && conectado()) {
     enviar({tipo:'LIBERAR_BLOQUEO',idComponente:objetoSeleccionado.name});
   }
@@ -1105,12 +1227,19 @@ function procesarMensaje(msg) {
       if (objetoSeleccionado?.name === msg.idComponente) {
         bloqueadoPorMi = true; bloqueoSolicitado = false;
         el('lbl-status').textContent = 'Bloqueado por ti'; el('lbl-status').style.background = '#237a45';
-        if (cambioPendiente) { cambioPendiente = false; aplicarCambios(); }
+        if (cambioPendiente) {
+          cambioPendiente = false;
+          const liberar = liberarAlConfirmar;
+          liberarAlConfirmar = false;
+          confirmarYEnviarTransformacion(liberar);
+        }
       }
       break;
     case 'BLOQUEO_DENEGADO':
       if (objetoSeleccionado?.name === msg.idComponente) {
         bloqueadoPorMi = false; bloqueoSolicitado = false; cambioPendiente = false;
+        liberarAlConfirmar = false; arrastrandoControl = false;
+        if (arrastrandoGizmo) { arrastrandoGizmo = null; controles.enabled = true; }
         actualizarPropiedades(objetoSeleccionado);
         el('lbl-status').textContent = 'En uso'; el('lbl-status').style.background = '#a66b20';
         el('lock-owner').textContent = `Editando: ${msg.usuario || 'otro usuario'}`;
@@ -1324,9 +1453,52 @@ el('btn-camera').addEventListener('click',()=>{
   camara.position.set(6,5,7); controles.target.set(0,0,0); controles.update();
 });
 IDS_CONTROLES.forEach(id=>{
-  el(id).addEventListener('pointerdown',solicitarBloqueo);
-  el(id).addEventListener('input',()=>{actualizarEtiquetas();aplicarCambios();});
-  el(id).addEventListener('change',liberarBloqueo);
+  const control = el(id);
+  if (!control) return;
+  if (id === 'obj-color') {
+    control.addEventListener('pointerdown', solicitarBloqueo);
+    control.addEventListener('input', previsualizarTransformacionLocal);
+    control.addEventListener('change', () => confirmarYEnviarTransformacion(true));
+    return;
+  }
+  control.addEventListener('pointerdown', () => {
+    arrastrandoControl = true;
+    solicitarBloqueo();
+  });
+  control.addEventListener('input', () => {
+    actualizarEtiquetas();
+    previsualizarTransformacionLocal();
+  });
+  control.addEventListener('change', () => {
+    arrastrandoControl = false;
+    confirmarYEnviarTransformacion(true);
+  });
+  control.addEventListener('pointerup', () => {
+    setTimeout(() => {
+      if (!arrastrandoControl) return;
+      arrastrandoControl = false;
+      if (bloqueadoPorMi && !cambioPendiente) liberarBloqueo();
+    }, 60);
+  });
+  control.addEventListener('pointercancel', () => {
+    arrastrandoControl = false;
+    confirmarYEnviarTransformacion(true);
+  });
+});
+document.querySelectorAll('.btn-step').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const target = el(btn.dataset.target);
+    if (!target || target.disabled || !objetoSeleccionado) return;
+    const dir = Number(btn.dataset.dir);
+    const min = Number(target.min);
+    const max = Number(target.max);
+    const step = Number(target.step) || 0.1;
+    const nuevo = Math.min(max, Math.max(min, Math.round((Number(target.value) + dir * step) * 10) / 10));
+    target.value = nuevo;
+    actualizarEtiquetas();
+    previsualizarTransformacionLocal();
+    confirmarYEnviarTransformacion(true);
+  });
 });
 function cerrarPanelesMoviles() {
   el('sidebar-left')?.classList.remove('mobile-open');

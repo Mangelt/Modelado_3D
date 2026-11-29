@@ -35,6 +35,11 @@
     .status-badge{display:inline-block;padding:3px 7px;border-radius:4px;font-size:10px;background:#555;color:#fff;font-weight:700}
     .control-group{margin-bottom:10px}.control-group label{display:flex;justify-content:space-between;margin-bottom:4px;font-size:11px;color:#bbb}
     .control-group input[type=range]{width:100%;accent-color:#168bd2}
+    .slider-row{display:flex;align-items:center;gap:6px}
+    .slider-row input[type=range]{flex:1;min-width:0}
+    .btn-step{background:#3c3c3c;color:#fff;border:1px solid #555;border-radius:4px;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:15px;line-height:1;flex-shrink:0;touch-action:manipulation}
+    .btn-step:hover:not(:disabled){background:#505050}
+    .btn-step:disabled{opacity:.4;cursor:not-allowed}
     .control-group input[type=color]{width:100%;height:32px;border:0;background:transparent;cursor:pointer}
     .section-title{margin:14px 0 8px;padding-top:9px;border-top:1px solid #444;color:#aaa;font-size:11px;font-weight:bold;text-transform:uppercase}
     #lbl-id{overflow-wrap:anywhere}#lock-owner{color:#f0b45b;font-size:11px;margin:6px 0}
@@ -195,17 +200,17 @@
         <input type="color" id="obj-color" value="#38bdf8" disabled>
       </div>
       <div class="section-title">Posición</div>
-      <div class="control-group"><label for="pos-x">X <output id="val-pos-x">0.0</output></label><input type="range" id="pos-x" min="-20" max="20" step="0.1" value="0" disabled></div>
-      <div class="control-group"><label for="pos-y">Y <output id="val-pos-y">0.5</output></label><input type="range" id="pos-y" min="-20" max="20" step="0.1" value="0.5" disabled></div>
-      <div class="control-group"><label for="pos-z">Z <output id="val-pos-z">0.0</output></label><input type="range" id="pos-z" min="-20" max="20" step="0.1" value="0" disabled></div>
+      <div class="control-group"><label for="pos-x">X <output id="val-pos-x">0.0</output></label><div class="slider-row"><button type="button" class="btn-step" data-target="pos-x" data-dir="-1" aria-label="Disminuir posición X" disabled>−</button><input type="range" id="pos-x" min="-20" max="20" step="0.1" value="0" disabled><button type="button" class="btn-step" data-target="pos-x" data-dir="1" aria-label="Aumentar posición X" disabled>+</button></div></div>
+      <div class="control-group"><label for="pos-y">Y <output id="val-pos-y">0.5</output></label><div class="slider-row"><button type="button" class="btn-step" data-target="pos-y" data-dir="-1" aria-label="Disminuir posición Y" disabled>−</button><input type="range" id="pos-y" min="-20" max="20" step="0.1" value="0.5" disabled><button type="button" class="btn-step" data-target="pos-y" data-dir="1" aria-label="Aumentar posición Y" disabled>+</button></div></div>
+      <div class="control-group"><label for="pos-z">Z <output id="val-pos-z">0.0</output></label><div class="slider-row"><button type="button" class="btn-step" data-target="pos-z" data-dir="-1" aria-label="Disminuir posición Z" disabled>−</button><input type="range" id="pos-z" min="-20" max="20" step="0.1" value="0" disabled><button type="button" class="btn-step" data-target="pos-z" data-dir="1" aria-label="Aumentar posición Z" disabled>+</button></div></div>
       <div class="section-title">Rotación (radianes)</div>
-      <div class="control-group"><label for="rot-x">X <output id="val-rot-x">0.0</output></label><input type="range" id="rot-x" min="-6.28" max="6.28" step="0.1" value="0" disabled></div>
-      <div class="control-group"><label for="rot-y">Y <output id="val-rot-y">0.0</output></label><input type="range" id="rot-y" min="-6.28" max="6.28" step="0.1" value="0" disabled></div>
-      <div class="control-group"><label for="rot-z">Z <output id="val-rot-z">0.0</output></label><input type="range" id="rot-z" min="-6.28" max="6.28" step="0.1" value="0" disabled></div>
+      <div class="control-group"><label for="rot-x">X <output id="val-rot-x">0.0</output></label><div class="slider-row"><button type="button" class="btn-step" data-target="rot-x" data-dir="-1" aria-label="Disminuir rotación X" disabled>−</button><input type="range" id="rot-x" min="-6.28" max="6.28" step="0.1" value="0" disabled><button type="button" class="btn-step" data-target="rot-x" data-dir="1" aria-label="Aumentar rotación X" disabled>+</button></div></div>
+      <div class="control-group"><label for="rot-y">Y <output id="val-rot-y">0.0</output></label><div class="slider-row"><button type="button" class="btn-step" data-target="rot-y" data-dir="-1" aria-label="Disminuir rotación Y" disabled>−</button><input type="range" id="rot-y" min="-6.28" max="6.28" step="0.1" value="0" disabled><button type="button" class="btn-step" data-target="rot-y" data-dir="1" aria-label="Aumentar rotación Y" disabled>+</button></div></div>
+      <div class="control-group"><label for="rot-z">Z <output id="val-rot-z">0.0</output></label><div class="slider-row"><button type="button" class="btn-step" data-target="rot-z" data-dir="-1" aria-label="Disminuir rotación Z" disabled>−</button><input type="range" id="rot-z" min="-6.28" max="6.28" step="0.1" value="0" disabled><button type="button" class="btn-step" data-target="rot-z" data-dir="1" aria-label="Aumentar rotación Z" disabled>+</button></div></div>
       <div class="section-title">Escala</div>
-      <div class="control-group"><label for="scale-x">X <output id="val-scale-x">1.0</output></label><input type="range" id="scale-x" min="0.2" max="3" step="0.1" value="1" disabled></div>
-      <div class="control-group"><label for="scale-y">Y <output id="val-scale-y">1.0</output></label><input type="range" id="scale-y" min="0.2" max="3" step="0.1" value="1" disabled></div>
-      <div class="control-group"><label for="scale-z">Z <output id="val-scale-z">1.0</output></label><input type="range" id="scale-z" min="0.2" max="3" step="0.1" value="1" disabled></div>
+      <div class="control-group"><label for="scale-x">X <output id="val-scale-x">1.0</output></label><div class="slider-row"><button type="button" class="btn-step" data-target="scale-x" data-dir="-1" aria-label="Disminuir escala X" disabled>−</button><input type="range" id="scale-x" min="0.2" max="3" step="0.1" value="1" disabled><button type="button" class="btn-step" data-target="scale-x" data-dir="1" aria-label="Aumentar escala X" disabled>+</button></div></div>
+      <div class="control-group"><label for="scale-y">Y <output id="val-scale-y">1.0</output></label><div class="slider-row"><button type="button" class="btn-step" data-target="scale-y" data-dir="-1" aria-label="Disminuir escala Y" disabled>−</button><input type="range" id="scale-y" min="0.2" max="3" step="0.1" value="1" disabled><button type="button" class="btn-step" data-target="scale-y" data-dir="1" aria-label="Aumentar escala Y" disabled>+</button></div></div>
+      <div class="control-group"><label for="scale-z">Z <output id="val-scale-z">1.0</output></label><div class="slider-row"><button type="button" class="btn-step" data-target="scale-z" data-dir="-1" aria-label="Disminuir escala Z" disabled>−</button><input type="range" id="scale-z" min="0.2" max="3" step="0.1" value="1" disabled><button type="button" class="btn-step" data-target="scale-z" data-dir="1" aria-label="Aumentar escala Z" disabled>+</button></div></div>
     </aside>
   </div>
   <dialog id="history-dialog" aria-labelledby="history-title">
